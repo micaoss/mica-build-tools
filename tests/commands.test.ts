@@ -106,6 +106,25 @@ describe('upstream', () => {
     expect(missing.code).toBe(1)
     expect(missing.err).toContain('pins no git tree nothing')
   })
+
+  test('a tree\'s nested upstream locks: get finds the lock that pins a name, check refuses a name pinned twice', async () => {
+    const root = repo('upstream-tree')
+    Bun.spawnSync(['git', 'init', '--quiet', root])
+    cpSync(join(V, 'tree/valid/nested'), root, { recursive: true })
+    Bun.spawnSync(['git', '-C', root, 'add', 'locks/upstream.lock', 'boards'])
+    const board = readFileSync(join(root, 'boards/cx3576/locks/upstream.lock'), 'utf8').split('\n').map(l => l.split('\t'))
+    const kernel = board.find(r => r[1] === 'cx3576-kernel')!
+    expect(await run(['upstream', 'get', 'git', 'cx3576-kernel', 'ref'], { MICA_REPO_ROOT: root })).toMatchObject({ code: 0, out: kernel[3] })
+    expect(await run(['upstream', 'get', 'source', 'cx3576-wireless-regdb', 'all', 'version'], { MICA_REPO_ROOT: root })).toMatchObject({ code: 0, out: '2026.05.30-1~deb13u1' })
+    expect(await run(['upstream', 'get', 'git', 'uefi-x64-kernel', 'ref'], { MICA_REPO_ROOT: root })).toMatchObject({ code: 0, out: 'mica/general-20261130' })
+    expect((await run(['locks', 'check'], { MICA_REPO_ROOT: root })).code).toBe(0)
+    cpSync(join(V, 'tree/refused/name-shared/boards'), join(root, 'boards'), { recursive: true })
+    expect(await run(['locks', 'check'], { MICA_REPO_ROOT: root })).toMatchObject({ code: 1, out: 'refused upstream-name-shared' })
+    expect(await run(['repos', 'check'], { MICA_REPO_ROOT: root })).toMatchObject({ code: 1, out: 'refused upstream-name-shared' })
+    // An untracked nested lock is no part of the tree.
+    Bun.spawnSync(['git', '-C', root, 'rm', '--cached', '--quiet', '--force', 'boards/cx3576/locks/upstream.lock'])
+    expect((await run(['locks', 'check'], { MICA_REPO_ROOT: root })).code).toBe(0)
+  })
 })
 
 describe('locks', () => {

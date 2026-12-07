@@ -277,6 +277,59 @@ describe('locks update', () => {
     expect(await run(['locks', 'update', '--check'], env)).toMatchObject({ code: 1, out: 'refused snapshot-moved' })
   })
 
+  test('a snapshot row of a nested upstream lock moves in its own file, and the hook gets its name', async () => {
+    const mirror = join(scratch, 'mica-linux-nested')
+    mkdirSync(mirror, { recursive: true })
+    git(mirror, ['init', '--quiet'])
+    const cut = (branch: string) => {
+      writeFileSync(join(mirror, 'file'), branch)
+      git(mirror, ['add', '.'])
+      git(mirror, ['commit', '--quiet', '-m', branch])
+      git(mirror, ['branch', '--force', branch])
+      return git(mirror, ['rev-parse', 'HEAD'])
+    }
+    const first = cut('mica/cx3576-20261107'), second = cut('mica/cx3576-20261205')
+    const url = 'https://example.org/mica-linux.git'
+    const env = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${mirror}.insteadOf`, GIT_CONFIG_VALUE_0: url }
+    const nested = join(root, 'boards/cx3576/locks/upstream.lock')
+    mkdirSync(join(root, 'boards/cx3576/locks'), { recursive: true })
+    const rkbin = `git\tcx3576-rkbin\thttps://github.com/rockchip-linux/rkbin.git\tmaster\t${'8'.repeat(40)}\n`
+    writeFileSync(nested, `# mica-lock v1\ngit\tcx3576-kernel\t${url}\tmica/cx3576-20261107\t${first}\n${rkbin}`)
+    git(root, ['init', '--quiet'])
+    git(root, ['add', 'boards'])
+    const root0 = readFileSync(join(root, 'locks/upstream.lock'), 'utf8')
+
+    const check = await run(['locks', 'update', '--check'], env)
+    expect([check.code, check.out.split('\n')]).toContainEqual(expect.arrayContaining(['cx3576-kernel mica/cx3576-20261107 -> mica/cx3576-20261205']))
+    const log = hook()
+    expect((await run(['locks', 'update'], env)).code).toBe(0)
+    expect(calls(log)).toEqual([`${root}|mica-core git:cx3576-kernel mica-build-tools`])
+    expect(readFileSync(nested, 'utf8')).toBe(`# mica-lock v1\ngit\tcx3576-kernel\t${url}\tmica/cx3576-20261205\t${second}\n${rkbin}`)
+    expect(readFileSync(join(root, 'locks/upstream.lock'), 'utf8')).toBe(root0)
+  })
+
+  test('a board repository moves its one platform pin to the latest platform release; its engine row reads with lock rows', async () => {
+    const platform = (release: string) => new TextEncoder().encode(readFileSync(join(V, 'lock/valid/mica-build.platform.lock'), 'utf8')
+      .replace('\tplatform.20261207-1200\t', `\tplatform.${release}\t`))
+    const sums = publish('mica-build', 'platform.20261207-1200', platform('20261207-1200'))
+    publish('mica-build', 'platform.20261207-1300', platform('20261207-1300'))
+    publish('mica-build', 'uefi-x64.20261208-0900', lockAt('mica-core', '20261208-0900'))
+    const board = mkdtempSync(join(scratch, 'board-'))
+    cpSync(join(V, 'pins/valid/board'), join(board, 'locks'), { recursive: true })
+    // Its snapshot rows name the real mirror; their moves are the nested test's.
+    rmSync(join(board, 'locks/upstream.lock'))
+    writeFileSync(join(board, 'locks/pins/mica-build.platform.pin'), `# mica-pin v1\nREPOSITORY=mica-build\nSCOPE=platform\nRELEASE=20261207-1200\nSHA256SUMS=${sums}\n`)
+    writeFileSync(join(board, 'locks/mica-build.platform.lock'), platform('20261207-1200'))
+    const env = { MICA_REPO_ROOT: board }
+    expect(await run(['locks', 'check', '--ci'], env)).toMatchObject({ code: 0, out: 'valid: mica-build.platform 20261207-1200' })
+    const r = await run(['locks', 'update'], env)
+    expect([r.code, r.err]).toEqual([0, ''])
+    expect(r.out.split('\n')[0]).toBe('mica-build.platform 20261207-1200 -> 20261207-1300')
+    expect(readFileSync(join(board, 'locks/pins/mica-build.platform.pin'), 'utf8')).toContain('SCOPE=platform\nRELEASE=20261207-1300\n')
+    const engine = await run(['lock', 'rows', join(board, 'locks/mica-build.platform.lock'), 'engine'], env)
+    expect(engine.out.split('\t').slice(0, 2)).toEqual(['engine', 'engine.20261207-1100'])
+  })
+
   test('an offline pin is left as it is, and a repository without the tools pin has none written', async () => {
     const offline = mkdtempSync(join(scratch, 'offline-'))
     cpSync(join(V, 'pins/valid/offline-checkout'), join(offline, 'locks'), { recursive: true })

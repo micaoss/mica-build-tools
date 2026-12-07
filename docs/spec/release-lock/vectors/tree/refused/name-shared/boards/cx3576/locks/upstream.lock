@@ -1,0 +1,5 @@
+# mica-lock v1
+# the board's third-party inputs, the file its repository keeps as locks/upstream.lock
+source	wireless-regdb	all	2026.05.30-1~deb13u1	9999999999999999999999999999999999999999999999999999999999999999	https://deb.debian.org/debian/pool/main/w/wireless-regdb/wireless-regdb_2026.05.30-1~deb13u1_all.deb
+git	cx3576-kernel	https://github.com/micaoss/mica-linux.git	mica/cx3576-20261107-1423	89abcdef0123456789abcdef0123456789abcdef
+git	cx3576-rkbin	https://github.com/rockchip-linux/rkbin.git	master	0123456789abcdef0123456789abcdef01234567

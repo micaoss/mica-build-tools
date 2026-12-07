@@ -185,6 +185,15 @@ bin/mica-tools lock rows locks/mica-core.lock package | cut -f2,4
 bin/mica-tools lock rows locks/mica-core.lock item | awk -F'\t' '$2 == "sbom"'
 ```
 
+In a board repository, the engine its pinned platform was tested with (lock
+1.2.8): column 2 is the tag its workflows name in
+`uses: micaoss/mica-build/.github/workflows/<workflow>.yml@<tag>`, column 3 the
+tag's commit, column 4 the engine image.
+
+```bash
+engine=$(bin/mica-tools lock rows locks/mica-build.platform.lock engine | cut -f2)
+```
+
 #### `upstream check [<file>]`
 
 lock §4.1 over `locks/upstream.lock`, or over the file named. Prints `valid`.
@@ -198,8 +207,10 @@ The rows of one kind of `locks/upstream.lock`, tab-separated, after
 
 #### `upstream get source <name> <amd64|arm64|armhf|all> version|sha256|url`
 
-One field of one row of `locks/upstream.lock`. A missing row or field is an
-error naming it.
+One field of one row of the tree's upstream locks: `locks/upstream.lock` or
+the tracked nested `<dir>/locks/upstream.lock` that pins the name (lock
+4.1.2; a name is unique in a tree). A missing row or field is an error naming
+it.
 
 ```bash
 commit=$(bin/mica-tools upstream get git podman commit)
@@ -210,7 +221,9 @@ commit=$(bin/mica-tools upstream get git podman commit)
 lock §4 over `locks/`: every lock passes `lock check`, every pin is a
 `mica-pin v1`, each lock has its pin and each pin its lock, and their names,
 scopes and releases agree; `locks/mica-build-tools.pin` is checked when it is
-there. Prints `valid: <input> <release>, ...`. With `--ci`, or with `CI` or
+there, and every upstream lock of the tree (lock 4.1.2: `locks/upstream.lock`
+and every tracked nested `<dir>/locks/upstream.lock`), refusing a `source` or
+`git` name pinned in two of them (`upstream-name-shared`). Prints `valid: <input> <release>, ...`. With `--ci`, or with `CI` or
 `GITHUB_ACTIONS` set, an offline pin is refused. Reads no network.
 
 #### `locks verify`
@@ -250,15 +263,16 @@ latest release, with `bin/mica-tools` rewritten from that commit's bootstrap.
   failure leaves every file as it was.
 - An offline pin is left as it is. A repository without
   `locks/mica-build-tools.pin` gets none written.
-- A snapshot row of `locks/upstream.lock` (a `git` row whose ref is
-  `mica/<family>-<YYYYMMDD>[-<HHMM>]`, lock 4.1.1) moves to the greatest
+- A snapshot row of `locks/upstream.lock` or of a tracked nested
+  `<dir>/locks/upstream.lock` (lock 4.1.2) -- a `git` row whose ref is
+  `mica/<family>-<YYYYMMDD>[-<HHMM>]`, lock 4.1.1 -- moves to the greatest
   snapshot branch of its family on its URL, and its commit is fetched into
   `repos/`; one whose own branch has another head is `refused snapshot-moved`.
   Every other third-party row stays: each upstream names its versions in its
   own way.
 
-One line per input in the order of their names, then one per snapshot row,
-this tool last:
+One line per input in the order of their names, then one per snapshot row
+(the root's file first, then the nested ones in path order), this tool last:
 
 ```text
 <input> <from> -> <to>
@@ -401,8 +415,8 @@ The id is verified. Prints nothing.
 
 #### `repos check`
 
-Every `source` and `git` row of `locks/upstream.lock`, and every `upstream`
-row of the pinned producer locks, is in `repos/` and hashes right. One line
+Every `source` and `git` row of the tree's upstream locks (lock 4.1.2), and
+every `upstream` row of the pinned producer locks, is in `repos/` and hashes right. One line
 per row:
 
 ```text
@@ -625,6 +639,16 @@ git add locks bin/mica-tools
 `locks update --check` fits a scheduled CI job or a step before a release:
 it fails while an input is behind, and a build never reads anything but the
 committed pins either way.
+
+A board repository keeps `locks/upstream.lock` (its kernel, U-Boot and vendor
+rows), one platform pin (`locks/mica-build.platform.lock` and
+`locks/pins/mica-build.platform.pin`) and `locks/mica-build-tools.pin`
+(lock 4, 4.1). The same commands move it: the latest platform release, the
+latest tools release, and its snapshot rows. Its workflows name the engine by a
+literal ref, so its own gate compares that ref with column 2 of
+`lock rows locks/mica-build.platform.lock engine`. While the board still lives
+in a tree, its file is that tree's `<dir>/locks/upstream.lock` (lock 4.1.2),
+and the tree's `locks update` moves it.
 
 ### 5.2 What a repository's CI runs
 

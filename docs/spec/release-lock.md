@@ -35,7 +35,7 @@ exception list above is unchanged: the chain a consumer follows is
 One repository releases by scope instead of all at once; every other
 repository's release is unscoped:
 
-- `mica-build`, which nothing consumes, releases per board (all its products)
+- `mica-build` releases per board (all its products)
   or per product: the tag is `<scope>.<YYYYMMDD-HHMM>`, a release builds the
   scope's board -- its kernel and U-Boot, reusing an unchanged component by
   digest, and its packages -- and the scope's products, and it carries image
@@ -52,8 +52,21 @@ its `pool` row (`pool.<board>.<arch>.<release>`), its `package` rows and one
 `board` row per built component -- `kernel` always, `uboot` and `firmware`
 where the board publishes them (`board-components`) -- beside the products'
 rows (1.2.2). The lock's release row carries the scoped tag (1.2) and OCI tags
-carry the scope before the release (1.3); nothing consumes `mica-build`, so no
-consumer keeps a scoped input.
+carry the scope before the release (1.3).
+
+Two scopes of `mica-build` are no board: they are reserved, and no board or
+product takes either name, nor a name that starts with it and a dot
+(`scope-reserved`):
+
+- `platform`: a **platform release**, `platform.<YYYYMMDD-HHMM>`, the shared
+  inputs a board builds against. Its lock is the one scoped lock a consumer
+  keeps: a board repository pins it as `locks/mica-build.platform.lock` and
+  `locks/pins/mica-build.platform.pin` (section 4). Its rows are those of
+  1.2.8, and only those.
+- `engine`: the tags `engine.<YYYYMMDD-HHMM>` of `mica-build`'s build engine.
+  An engine tag carries no lock of its own; the platform release that was
+  tested with it names it in its `engine` row (1.2.8). A lock whose release
+  row has the scope `engine` is refused (`scope-reserved`).
 
 ### 1.1 File rules
 
@@ -74,9 +87,11 @@ consumer keeps a scoped input.
 | `package` | `package <name> <arch> <version> <sha256>` | name, arch | an archive this repository built: the layer of `pool <arch>` with that digest; an `Architecture: all` archive appears once per architecture with the same sha256; its arch must have a `pool` row |
 | `item` | `item <type> <name> <arch> <version> <sha256>` | type, name, arch | one pool item (1.2.7): the layer of `pool <arch>` with that digest, a file of a type the format does not know; `<type>` is a name other than `deb`; its arch must have a `pool` row; published by any repository |
 | `board` | `board <board> <component> <arch> <reference>` | board, component | one built component artifact of a board (`mica-build`, 1.2.2); `<component>` is `kernel`, `uboot` or `firmware` (section 2); every board with a row has a `kernel` row (`board-components`) |
+| `origin` | `origin <board> <url> <commit> <sha256>` | board | the repository a board's components were built from: its https git `<url>`, the `<commit>` and the sha256 of that commit's `locks/upstream.lock` (1.2.2); optional; its board has a `kernel` row; `mica-build` only |
 | `upstream` | `upstream <name> <arch> <version> <sha256> <url> <roots>` | name, arch | a third-party archive pinned for later stages; `<url>` is https; `<roots>` is the comma-separated, sorted, duplicate-free list of `upstream.pkgs` roots it is pinned for; `mica-system-base` only |
 | `apt` | `apt <uri> <suite> <components> <signed-by>` | uri, suite | one Debian source, one row per source (1.2.5); `<components>` space-separated, `<signed-by>` an absolute keyring path; `mica-system-base` only |
 | `input` | `input <repository>[.<scope>] <release> <sha256>` | input | one release `mica-build` composed from (1.2.2); `mica-build` only |
+| `engine` | `engine <tag> <commit> <reference>` | -- | the engine a platform release was tested with (1.2.8): its tag `engine.<YYYYMMDD-HHMM>`, the tag's commit, and the engine image at its digest in `ghcr.io/micaoss/mica-build`; exactly once in a platform lock and nowhere else; `mica-build` only |
 | `product` | `product <product> <board> <profile> <generation> <deployment id> <kernel id> <rootfs id>` | product | one product of the release and its signed deployment (1.2.2); `mica-build` only |
 | `rootfs` | `rootfs <product> <rootfs id> <inputs digest>` | product | the inputs digest of the product's root component (1.2.2); optional; `mica-build` only |
 | `bundle` | `bundle <product> image\|update <reference>` | product, type | the product's OCI image or update bundle (1.2.2); `mica-build` only |
@@ -137,11 +152,19 @@ A `mica-build` release lock is
   always, `uboot` and `firmware` where the board has them; a component whose
   inputs hash equals the one the latest release published is that manifest
   under the new tag;
-- `input <repository> <release> <sha256>`: each input release, named as its
-  consumer files are (`mica-build-env`, `mica-system-base`, `mica-core`,
-  `mica-podman`), with the input's `<YYYYMMDD-HHMM>` and the sha256 of its
-  `SHA256SUMS`; an input of this repository would be scoped, and there is
-  none (`release-scope`);
+- `input <repository>[.<scope>] <release> <sha256>`: each input release,
+  named as its consumer files are (`mica-build-env`, `mica-system-base`,
+  `mica-core`, `mica-podman`), with the input's `<YYYYMMDD-HHMM>` and the
+  sha256 of its `SHA256SUMS`. An input of `mica-build` itself is scoped
+  (`release-scope`): the platform release a product was built against is
+  `input mica-build.platform <release> <sha256>`, and a platform lock names
+  the core set its products seed as `input mica-build.core.general <release>
+  <sha256>`;
+- `origin <board> <url> <commit> <sha256>`: where a board's components were
+  built, once the board lives in its own repository: its https git URL, the
+  commit, and the sha256 of that commit's `locks/upstream.lock` (4.1). The row
+  is optional; where it is present, its board has a `board <board> kernel`
+  row (`origin-without-board`);
 - `product <product> <board> <profile> <generation> <deployment id> <kernel id>
   <rootfs id>`: `<product>` has the form of a scope and `<board>` that of a
   board (1.0), `<profile>` is `dev` or `prod`, `<generation>` a positive
@@ -318,6 +341,36 @@ here, none in `mica-build-tools`, and no reader that has to move first**.
 A kind remains the way to add what no value can say -- a row of another
 shape, or a rule between rows.
 
+#### 1.2.8 The platform lock
+
+A platform release (1.0) carries `mica-build.lock` and `SHA256SUMS` only, and
+its lock holds three kinds (`scope-rows` refuses any other, and an `engine`
+row in any other lock):
+
+```text
+release mica-build platform.<YYYYMMDD-HHMM> <commit>
+input   <repository>[.<scope>] <release> <sha256>    one per shared input
+engine  engine.<YYYYMMDD-HHMM> <commit> <reference>  exactly one
+```
+
+- `input`: every shared release the platform was tested with --
+  `mica-build-env`, `mica-system-base`, `mica-core`, `mica-pkgs`,
+  `mica-podman`, `mica-docker`, and the core set as
+  `mica-build.core.general`. The Debian snapshots are not rows here: they are
+  the `apt` rows of the `mica-system-base` lock an `input` names.
+- `engine`: the engine the platform was tested with. A lock without it is
+  refused `platform-engine`, a second one `duplicate-key`. `<reference>` is
+  `ghcr.io/micaoss/mica-build[:<tag>]@sha256:<digest>` (1.3).
+
+The engine is a row and not a pin because a GitHub Actions workflow names a
+reusable workflow by a literal ref: a board's workflow says
+`uses: micaoss/mica-build/.github/workflows/<workflow>.yml@engine.<YYYYMMDD-HHMM>`,
+and no file can feed that ref. So the board pins the platform, and a gate
+on the board's side holds the literal ref to the tag in the `engine` row of the
+platform it pins. That row reads as
+`mica-tools lock rows locks/mica-build.platform.lock engine`, tab-separated:
+column 2 is the tag, column 3 its commit, and column 4 the image.
+
 ### 1.3 References
 
 A reference of a `pool`, a `board` or a repository's image is
@@ -338,6 +391,7 @@ named before it), and no tag carries a commit or a hash:
 - `<repository>:pool.<arch>.<release>`, and for `mica-build`
   `mica-build:pool.<board>.<arch>.<release>`;
 - `mica-build:<component>.<board>.<release>` (`kernel`, `uboot`, `firmware`);
+- `mica-build:engine.<release>` (the engine image an `engine` row names);
 - `mica-system-base:rootfs.<release>`;
 - `mica-build:image.<product>.<release>` and
   `mica-build:update.<product>.<release>` (the product bundles of 1.2.2;
@@ -353,8 +407,8 @@ new `pool.<...>.<release>` tag is a new tag on the same digest.
 ### 1.4 Order
 
 Rows are sorted by kind in the table's order (`release`, `image`, `pool`,
-`package`, `item`, `board`, `upstream`, `apt`, `input`, `product`, `rootfs`,
-`bundle`, `asset`, `data`), then by key, compared as bytes. The
+`package`, `item`, `board`, `origin`, `upstream`, `apt`, `input`, `engine`,
+`product`, `rootfs`, `bundle`, `asset`, `data`), then by key, compared as bytes. The
 same inputs therefore give the same bytes.
 
 ### 1.5 Refusal rules
@@ -366,12 +420,12 @@ the ones the vectors use:
 |---|---|
 | `header` | line 1 is not `# mica-lock v1` |
 | `encoding` | not UTF-8, CR, missing final LF, empty line, leading space, trailing tab |
-| `kind-unknown` | the first column is not one of the fourteen kinds |
+| `kind-unknown` | the first column is not one of the sixteen kinds |
 | `image-source` | an `image` row whose source is neither `upstream` nor a repository name, or a repository other than the release row's |
 | `column-count` | a row has the wrong number of columns for its kind |
 | `release-row` | no release row, more than one, or not the first row |
 | `release-scope` | a scoped release (`<scope>.<release>`) in a lock of any repository but `mica-build`, or an unscoped one in its |
-| `field-value` | a value outside its form (release tag, scope, commit, arch, platform, name, component, version, sha256, url, roots, apt, profile, generation, identity, bundle type, update kind, asset file name) |
+| `field-value` | a value outside its form (release tag, scope, commit, arch, platform, name, component, version, sha256, url, roots, apt, profile, generation, identity, engine tag, bundle type, update kind, asset file name) |
 | `reference-digest` | a reference without `@sha256:<digest>` |
 | `reference-registry` | a `pool`, `board` or repository image reference outside `ghcr.io/micaoss/` and `local/`, `local/` in a published lock, or `ghcr.io/micaoss/` in an offline lock |
 | `reference-repository` | a `pool` or `board` reference to another repository than the release row's, or a repository image reference to another repository than its source |
@@ -382,12 +436,16 @@ the ones the vectors use:
 | `apt-suite` | `apt` rows whose suites are not one release and its `<release>-<pocket>` pockets, or without the release itself (1.2.5) |
 | `package-without-pool` | a `package` row whose arch has no `pool` row |
 | `item-without-pool` | an `item` row whose arch has no `pool` row |
-| `build-only-kind` | an `input`, `product`, `rootfs`, `bundle` or `asset` row in a lock of any repository but `mica-build` |
+| `build-only-kind` | an `origin`, `input`, `engine`, `product`, `rootfs`, `bundle` or `asset` row in a lock of any repository but `mica-build` |
+| `scope-reserved` | a lock whose scope is `engine`, or starts with `platform.` or `engine.`; or a `board`, `origin`, `product`, `rootfs`, `bundle` or `asset` row whose board or product is `platform` or `engine` or starts with it and a dot, or a `product` row whose board is either (1.0) |
+| `scope-rows` | a platform lock with a row of a kind other than `release`, `input` and `engine`, or an `engine` row in any other lock (1.2.8) |
+| `platform-engine` | a platform lock without its `engine` row (1.2.8) |
 | `bundle-without-product` | a `bundle` or `asset` row whose product has no `product` row |
 | `rootfs-without-product` | a `rootfs` row whose product has no `product` row, or whose `<rootfs id>` differs from that row's |
 | `asset-without-bundle` | an `asset` row without a `bundle` row of its product and type |
 | `update-full` | an update `bundle` without the product's `full` update asset |
 | `data-file` | two `data` rows naming the same `<file>` |
+| `origin-without-board` | an `origin` row whose board has no `board <board> kernel` row |
 | `board-components` | a board with `board` rows and none of them for `kernel` |
 | `sort-order` | rows out of the order of 1.4 |
 
@@ -519,8 +577,9 @@ release's own green.
 ## 4. The consumer: `locks/` and `mica-pin v1`
 
 A consumer keeps its inputs at its root, one lock and one pin per producing
-repository it reads, and per scope for a scoped repository (1.0; nothing
-consumes `mica-build`, the one scoped repository):
+repository it reads, and per scope for a scoped repository (1.0;
+`mica-build` is the one scoped repository, and its platform releases are what
+a consumer of it keeps):
 
 - `locks/<repository>.lock`: that producer's lock asset, unchanged;
 - `locks/pins/<repository>.pin`: that input's own record. `locks/pins` is a
@@ -528,8 +587,15 @@ consumes `mica-build`, the one scoped repository):
   corrupt another input's record;
 - for a scoped input, `locks/<repository>.<scope>.lock` and
   `locks/pins/<repository>.<scope>.pin`, one pair per board or product the
-  consumer reads (`locks/mica-build.uefi-x64.lock`,
-  `locks/pins/mica-build.uefi-x64.pin`, were anything to consume it).
+  consumer reads: a board repository pins the platform it builds against as
+  `locks/mica-build.platform.lock` and `locks/pins/mica-build.platform.pin`
+  (1.2.8).
+
+A board repository's `locks/` is therefore `upstream.lock` (its own
+third-party inputs, 4.1), the platform pair, and `mica-build-tools.pin` (4.2),
+and moves like any other: `mica-tools locks update` takes the latest platform
+release carrying its lock, the latest tools release, and every snapshot row
+to the greatest snapshot of its family (4.1.1).
 
 A pin file is, in this order and nothing else:
 
@@ -612,8 +678,8 @@ Only `mica-build-env` keeps `image` rows here: they are the list of approved
 third-party images its lock carries unchanged (1.2.1); every other repository
 takes those images from `locks/mica-build-env.lock`.
 
-`mica-tools repos check` verifies every `source` and `git` row of
-`locks/upstream.lock`, and the `upstream` rows a repository takes from a
+`mica-tools repos check` verifies every `source` and `git` row of the
+tree's upstream locks (4.1.2), and the `upstream` rows a repository takes from a
 producer lock, against `repos/`; `mica-tools repos get` and `mica-tools repos
 git` take their arguments from these rows.
 
@@ -637,7 +703,8 @@ suffix is an urgent cut by hand on a day that already has a snapshot
 so a same-day cut sorts after the plain snapshot of that day. Every other
 `git` row (an upstream tag, `master`) is not a snapshot row.
 
-`mica-tools locks update` (and `--check`) moves each snapshot row:
+`mica-tools locks update` (and `--check`) moves each snapshot row, in every
+upstream lock of the tree (4.1.2), each file written in place:
 
 1. `git ls-remote <url> 'refs/heads/mica/<family>-*'`, keeping only the branch
    names of the snapshot form whose family is exactly the row's
@@ -654,6 +721,34 @@ Rows that are not snapshot rows are never moved by the tools.
 | Rule | Refused when |
 |---|---|
 | `snapshot-moved` | the branch a snapshot row names has a head other than the row's commit |
+
+#### 4.1.2 Nested upstream locks
+
+A part of a tree that is to become its own repository (a board, while it
+still lives in `mica-build`) keeps its third-party inputs in its own
+`<dir>/locks/upstream.lock`, the file that repository will keep as its
+`locks/upstream.lock`, byte for byte. The **upstream locks of a tree** are
+`locks/upstream.lock`, when it exists, and every `<dir>/locks/upstream.lock`
+below the root that git tracks, in path order; outside a git work tree only
+the root's. Nothing else in a nested `locks/` is read.
+
+- Each one passes 4.1 on its own.
+- A `source` or `git` name is the tree's: the same name in two of them is
+  refused (`upstream-name-shared`). A row a part needs from the root's file is
+  copied under the part's own name (`cx3576-wireless-regdb`), so the part
+  leaves with everything it reads.
+- `mica-tools locks check` and `repos check` check them all;
+  `mica-tools locks update` moves their snapshot rows (4.1.1), and the moved
+  names reach `locks/after-update` as `git:<name>`; `mica-tools upstream get`
+  reads the row from whichever of them pins the name.
+- A producer declaration (`mica-inputs`) resolves its `source` and `git`
+  names in the **nearest** upstream lock at or above its directory, and never
+  in another: a declaration under `boards/cx3576/` that names a row of the
+  root's file is an error in the tree, before the part leaves.
+
+| Rule | Refused when |
+|---|---|
+| `upstream-name-shared` | a `source` or `git` name in two upstream locks of one tree |
 
 ### 4.2 The build tools: `locks/mica-build-tools.pin`
 
@@ -794,7 +889,11 @@ every family and every row; no other repository carries a copy (9.1).
   `pool`, `package` and `board` rows, `input`, `product`, `bundle`, `asset`
   rows, a `root` update beside `full`), `mica-build-rootfs.lock` (that lock
   with a `rootfs` row per product), `mica-build.uefi-x64.basic.lock` (a
-  product-scoped `mica-build` lock, `<board>.<variant>`).
+  product-scoped `mica-build` lock, `<board>.<variant>`),
+  `mica-build.platform.lock` (a platform lock, 1.2.8: `input` rows with the
+  scoped `mica-build.core.general`, and its `engine` row),
+  `mica-build-origin.lock` (the rootfs lock with an `origin` row and
+  `input mica-build.platform`).
 - `lock/refused/`: one lock per refusal rule of 1.5, each written against a
   valid lock and **declaring which one** in `derived-from.tsv` (9.3); the image refusals are `image-source.lock` (a repository source
   other than the release row's), `image-source-reference.lock`
@@ -815,7 +914,15 @@ every family and every row; no other repository carries a copy (9.1).
   row) and `rootfs-id.lock` (another rootfs id than the product row's), both
   `rootfs-without-product`, `rootfs-build-only.lock` (`build-only-kind`, in a
   `mica-core` lock), `rootfs-sort-order.lock` (`sort-order`, after `bundle`)
-  and `rootfs-columns.lock` (`column-count`); the source refusals are `apt-duplicate.lock`
+  and `rootfs-columns.lock` (`column-count`); the platform refusals are
+  `platform-engine.lock` (no `engine` row), `platform-rows.lock`
+  (`scope-rows`, a `data` row), `engine-outside-platform.lock` (`scope-rows`,
+  an `engine` row in a board lock), `engine-tag.lock` (`field-value`),
+  `engine-reference.lock` (`reference-repository`), `scope-reserved.lock` (a
+  release of the scope `engine`) and `scope-reserved-board.lock` (a product of
+  the board `platform`), both `scope-reserved`; the `origin` refusals are
+  `origin-without-board.lock`, `origin-columns.lock` (`column-count`) and
+  `origin-build-only.lock` (`build-only-kind`, in a `mica-core` lock); the source refusals are `apt-duplicate.lock`
   (`duplicate-key`, one source twice), `apt-snapshot.lock` (a pocket at another
   snapshot) and `apt-suite.lock` (pockets without their release);
   `pool-arch.lock` (`field-value`, a pool of an architecture outside the
@@ -824,6 +931,8 @@ every family and every row; no other repository carries a copy (9.1).
 - `pins/valid/` and `pins/refused/`: directories holding a `locks/` content
   (the `.lock` files and `pins/<repository>[.<scope>].pin`); `release`
   (checked in `ci` mode) and `offline-checkout` (in `local` mode) are valid;
+  `board` (in `ci` mode, a board repository's `locks/`: the platform pair,
+  `mica-build-tools.pin` and its `upstream.lock`) is valid too;
   one directory per rule of section 4: `name-mismatch`, `release-mismatch`,
   `pin-without-lock`, `lock-without-pin`, `checkout-in-ci`, plus `header`,
   `key-order` and `checkout-without-offline` (`pin-format`),
@@ -839,6 +948,12 @@ every family and every row; no other repository carries a copy (9.1).
   (`field-value`), `unsorted.lock` (`sort-order`). The valid pins case
   `pins/valid/release` also holds a `locks/upstream.lock` without a pin.
 - `tools-pin/valid/` and `tools-pin/refused/`: the commit pin of 9.2.
+- `tree/`: trees of upstream locks (4.1.2), each directory a tree root whose
+  files are tracked in this repository: `nested` (the root's file and a
+  board's, one `cx3576-wireless-regdb` copy) and `board-only` (a board
+  repository's file alone) are valid; `name-shared` (`upstream-name-shared`,
+  `wireless-regdb` in both) and `nested-invalid` (`field-value`, a short
+  commit in the board's file) are refused.
 - `snapshot/`: the update of snapshot rows (4.1.1): each directory holds an
   `upstream.lock`, the `ls-remote` listing of its mirror, and for a valid
   case the `expected.lock` the update leaves; `newer` (the greatest of the

@@ -74,7 +74,7 @@ describe('a scope or a product of two names', () => {
 describe('kinds outside the format', () => {
   test('mica is a scope like any other, and an index row is a kind nobody reads', () => {
     expect(rule(lock('mica.lock', t => t.replace('\tuefi-x64.20260914-2042\t', '\tmica.20260914-2042\t')))).toBe('valid')
-    for (const row of [`origin\tmica-build.uefi-x64\t${'0'.repeat(40)}`, 'index\tuefi-x64-dev\tmica-build.uefi-x64',
+    for (const row of [`parent\tmica-build.uefi-x64\t${'0'.repeat(40)}`, 'index\tuefi-x64-dev\tmica-build.uefi-x64',
       `built\tmica-build.uefi-x64\tmica-core\t20260914-2042\t${'6'.repeat(64)}`])
       expect(rule(lock('index-row.lock', t => `${t}${row}\n`))).toBe('kind-unknown')
   })

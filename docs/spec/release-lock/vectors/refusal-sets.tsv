@@ -65,3 +65,13 @@ upstream/refused/unsorted.lock	set	sort-order	unmeasured
 lock/refused/apt-duplicate.lock	set	duplicate-key	valid
 lock/refused/apt-snapshot.lock	set	apt-snapshot	valid
 lock/refused/apt-suite.lock	set	apt-suite	valid
+lock/refused/platform-engine.lock	set	platform-engine	valid
+lock/refused/platform-rows.lock	set	scope-rows	valid
+lock/refused/engine-outside-platform.lock	set	scope-rows	valid
+lock/refused/engine-tag.lock	set	field-value	valid
+lock/refused/engine-reference.lock	set	reference-repository	valid
+lock/refused/scope-reserved.lock	set	scope-reserved scope-rows	valid
+lock/refused/scope-reserved-board.lock	set	scope-reserved	valid
+lock/refused/origin-without-board.lock	set	origin-without-board	valid
+lock/refused/origin-columns.lock	set	column-count	valid
+lock/refused/origin-build-only.lock	set	build-only-kind origin-without-board	valid

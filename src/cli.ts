@@ -12,7 +12,7 @@ import { checkLock } from './locks/lock.ts'
 import { checkLocks, modeOf, readToolsPin, TOOLS_PIN } from './locks/pins.ts'
 import { localLock, moveLock, verifyLocks } from './locks/releases.ts'
 import { afterUpdate, updateLocks } from './locks/update.ts'
-import { checkUpstream, gitField, sourceField } from './locks/upstream.ts'
+import { checkUpstream, gitField, sourceField, upstreamOf, upstreamTree } from './locks/upstream.ts'
 import { check as reposCheck, checkoutPinned, get as reposGet } from './repos/cache.ts'
 import { controlFields, controlText, payloadMember } from './deb/archive.ts'
 import { version } from './deb/version.ts'
@@ -95,9 +95,9 @@ const COMMANDS: Record<string, Command> = {
   'upstream get': {
     usage: 'upstream get git <name> url|ref|commit | upstream get source <name> <amd64|arm64|armhf|all> version|sha256|url',
     run(args, io) {
-      const file = join(locksDir(), 'upstream.lock')
-      if (args[0] === 'git' && args.length === 3) { io.out(gitField(file, args[1]!, args[2]!)); return }
-      if (args[0] === 'source' && args.length === 4) { io.out(sourceField(file, args[1]!, args[2]!, args[3]!)); return }
+      // The tree's upstream lock that pins the name (lock 4.1.2): names are unique across the tree.
+      if (args[0] === 'git' && args.length === 3) { io.out(gitField(upstreamOf(root(), 'git', args[1]!), args[1]!, args[2]!)); return }
+      if (args[0] === 'source' && args.length === 4) { io.out(sourceField(upstreamOf(root(), 'source', args[1]!), args[1]!, args[2]!, args[3]!)); return }
       throw new UsageError()
     },
   },
@@ -107,6 +107,7 @@ const COMMANDS: Record<string, Command> = {
       arity(args, 0, 1)
       if (args.length === 1 && args[0] !== '--ci') throw new UsageError()
       const inputs = checkLocks(locksDir(), args[0] === '--ci' ? 'ci' : modeOf())
+      upstreamTree(root())
       io.out(`valid: ${inputs.map(i => `${i.name} ${i.pin.RELEASE}`).join(', ') || 'no input'}`)
     },
   },

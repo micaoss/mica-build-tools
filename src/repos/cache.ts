@@ -11,7 +11,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { Refused, ToolError } from '../errors.ts'
 import { checkPins, modeOf } from '../locks/pins.ts'
 import { COMMIT, SHA256 } from '../locks/rules.ts'
-import { checkUpstream } from '../locks/upstream.ts'
+import { upstreamTree } from '../locks/upstream.ts'
 import { git } from '../process.ts'
 
 export function offline(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -221,14 +221,13 @@ export function checkoutPinned(repos: string, url: string, object: string, dir: 
 }
 
 /**
- * `repos check`: every `source` and `git` row of locks/upstream.lock, and every `upstream` row of the producer
+ * `repos check`: every `source` and `git` row of the tree's upstream locks (lock 4.1.2), and every `upstream` row of the producer
  * locks in locks/, is in repos/ and hashes right. Returns one line per row checked.
  */
 export function check(root: string): string[] {
   const repos = join(root, 'repos'), locks = join(root, 'locks')
   const lines: string[] = []
-  const upstream = join(locks, 'upstream.lock')
-  const rows = existsSync(upstream) ? checkUpstream(upstream) : []
+  const rows = upstreamTree(root).flatMap(f => f.rows)
   for (const row of rows) {
     if (row[0] === 'source') {
       lookup(repos, row[4]!)

@@ -9,7 +9,7 @@ import { collect } from '../src/locks/collect.ts'
 import { checkLock } from '../src/locks/lock.ts'
 import { checkLocks, readToolsPin, type Mode } from '../src/locks/pins.ts'
 import { snapshotMove, withSnapshots } from '../src/locks/snapshot.ts'
-import { checkUpstream } from '../src/locks/upstream.ts'
+import { checkUpstream, upstreamTree } from '../src/locks/upstream.ts'
 import { lookup } from '../src/repos/cache.ts'
 import { table, vectorsDir } from './vectors.ts'
 
@@ -23,6 +23,7 @@ function outcome(family: string, path: string, mode: string): string {
     else if (family === 'upstream') { checkUpstream(path) }
     else if (family === 'tools-pin') { readToolsPin(path) }
     else if (family === 'pins') { checkLocks(path, mode as Mode) }
+    else if (family === 'tree') { upstreamTree(path) }
     else if (family === 'snapshot') {
       const lock = join(path, 'upstream.lock'), listing = readFileSync(join(path, 'ls-remote'), 'utf8')
       const moves = new Map(checkUpstream(lock).filter(r => r[0] === 'git').flatMap((r) => {
@@ -46,7 +47,7 @@ function outcome(family: string, path: string, mode: string): string {
 
 describe('expected.tsv', () => {
   test('lists every family', () => {
-    expect(new Set(expected.map(([path]) => path!.split('/')[0]))).toEqual(new Set(['lock', 'upstream', 'tools-pin', 'pins', 'repos', 'snapshot']))
+    expect(new Set(expected.map(([path]) => path!.split('/')[0]))).toEqual(new Set(['lock', 'upstream', 'tools-pin', 'pins', 'repos', 'snapshot', 'tree']))
   })
   test.each(expected)('%s is %s %s (%s)', (path, result, rule, mode) => {
     const want = result === 'refused' ? `refused ${rule}` : 'valid'
@@ -90,6 +91,7 @@ describe('the vectors themselves', () => {
       ...files('lock').filter(f => f.endsWith('.lock')), ...files('upstream').filter(f => f.endsWith('.lock')),
       ...files('tools-pin').filter(f => f.endsWith('.pin')),
       ...directories('pins').flatMap(directories), ...directories('repos'), ...directories('snapshot'),
+      ...directories('tree').flatMap(directories),
     ]
     expect(onDisk.length).toBeGreaterThan(50)
     expect(onDisk.filter(v => !listed.has(v))).toEqual([])

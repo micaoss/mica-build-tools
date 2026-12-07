@@ -69,3 +69,13 @@ lock/refused/item-columns.lock	edit-of	lock/valid/mica-podman-items.lock
 lock/refused/item-duplicate.lock	edit-of	lock/valid/mica-podman-items.lock
 lock/refused/item-version.lock	edit-of	lock/valid/mica-podman-items.lock
 lock/refused/pool-arch.lock	edit-of	lock/valid/mica-system-base-armhf.lock
+lock/refused/platform-engine.lock	edit-of	lock/valid/mica-build.platform.lock
+lock/refused/platform-rows.lock	edit-of	lock/valid/mica-build.platform.lock
+lock/refused/engine-outside-platform.lock	edit-of	lock/valid/mica-build.uefi-x64.lock
+lock/refused/engine-tag.lock	edit-of	lock/valid/mica-build.platform.lock
+lock/refused/engine-reference.lock	edit-of	lock/valid/mica-build.platform.lock
+lock/refused/scope-reserved.lock	edit-of	lock/valid/mica-build.platform.lock
+lock/refused/scope-reserved-board.lock	edit-of	lock/valid/mica-build.uefi-x64.lock
+lock/refused/origin-without-board.lock	edit-of	lock/valid/mica-build-origin.lock
+lock/refused/origin-columns.lock	edit-of	lock/valid/mica-build-origin.lock
+lock/refused/origin-build-only.lock	edit-of	lock/valid/mica-core.lock

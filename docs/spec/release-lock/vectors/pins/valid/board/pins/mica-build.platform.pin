@@ -1,0 +1,5 @@
+# mica-pin v1
+REPOSITORY=mica-build
+SCOPE=platform
+RELEASE=20261207-1200
+SHA256SUMS=dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd

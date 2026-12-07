@@ -12,12 +12,18 @@ export const LOCK_HEADER = '# mica-lock v1'
 
 /** The kinds of 1.2, in the order of 1.4, and their column counts. */
 export const KIND_COLUMNS: Record<string, number> = {
-  release: 4, image: 5, pool: 3, package: 5, item: 6, board: 5, upstream: 7, apt: 5,
-  input: 4, product: 8, rootfs: 4, bundle: 4, asset: 6, data: 4,
+  release: 4, image: 5, pool: 3, package: 5, item: 6, board: 5, origin: 5, upstream: 7, apt: 5,
+  input: 4, engine: 4, product: 8, rootfs: 4, bundle: 4, asset: 6, data: 4,
 }
 const KIND_ORDER = Object.keys(KIND_COLUMNS)
 const BASE_ONLY = new Set(['upstream', 'apt'])
-const BUILD_ONLY = new Set(['input', 'product', 'rootfs', 'bundle', 'asset'])
+const BUILD_ONLY = new Set(['origin', 'input', 'engine', 'product', 'rootfs', 'bundle', 'asset'])
+/** 1.0: the scope of a platform release, and the names no board or product may take. */
+const PLATFORM_SCOPE = 'platform'
+const RESERVED = new Set([PLATFORM_SCOPE, 'engine'])
+/** 1.2.8: the kinds a platform lock carries. */
+const PLATFORM_KINDS = new Set(['release', 'input', 'engine'])
+const ENGINE_TAG = /^engine\.([0-9]{8}-[0-9]{4})$/
 /** 1.2.7: an archive's file suffix is no item's type. */
 const ARCHIVE_TYPE = 'deb'
 const PROFILE = new Set(['dev', 'prod'])
@@ -110,6 +116,11 @@ export function checkLock(path: string, check: Checker = new Checker()): Lock {
       reference(row[4]!)
       key = [row[1]!, row[2]!]
     }
+    else if (kind === 'origin') {
+      // 1.2.2: the repository a board's components were built from, and the upstream lock it built them with.
+      check.field(BOARD.test(row[1]!) && row[2]!.startsWith('https://') && COMMIT.test(row[3]!) && SHA256.test(row[4]!), text)
+      key = [row[1]!]
+    }
     else if (kind === 'upstream') {
       const roots = row[6]!.split(',')
       const canonical = [...new Set(roots)].sort()
@@ -129,6 +140,12 @@ export function checkLock(path: string, check: Checker = new Checker()): Lock {
         && (RELEASE.test(row[2]!) || row[2] === 'offline') && SHA256.test(row[3]!), text)
       if ((inputScope !== '') !== SCOPED.has(name)) check.refuse('release-scope', text)
       key = [row[1]!]
+    }
+    else if (kind === 'engine') {
+      // 1.2.8: the engine a platform release was tested with; one per lock.
+      check.field(ENGINE_TAG.test(row[1]!) && COMMIT.test(row[2]!), text)
+      reference(row[3]!)
+      key = []
     }
     else if (kind === 'product') {
       check.field(SCOPE.test(row[1]!) && BOARD.test(row[2]!) && PROFILE.has(row[3]!) && GENERATION.test(row[4]!)
@@ -177,6 +194,15 @@ export function checkLock(path: string, check: Checker = new Checker()): Lock {
       check.refuse('apt-suite', path)
   }
   if (repository !== 'mica-build' && rows.some(r => BUILD_ONLY.has(r[0]!))) check.refuse('build-only-kind', path)
+  // 1.0: platform and engine are no board's name; a platform lock carries its own kinds and its engine.
+  const reserved = (name: string) => RESERVED.has(partition(name, '.')[0])
+  if ((scope !== PLATFORM_SCOPE && reserved(scope))
+    || rows.some(r => ['board', 'origin', 'product', 'rootfs', 'bundle', 'asset'].includes(r[0]!) && reserved(r[1]!))
+    || rows.some(r => r[0] === 'product' && RESERVED.has(r[2]!)))
+    check.refuse('scope-reserved', path)
+  if (scope === PLATFORM_SCOPE ? rows.some(r => !PLATFORM_KINDS.has(r[0]!)) : rows.some(r => r[0] === 'engine'))
+    check.refuse('scope-rows', path)
+  if (scope === PLATFORM_SCOPE && !rows.some(r => r[0] === 'engine')) check.refuse('platform-engine', path)
   const products = new Set(rows.filter(r => r[0] === 'product').map(r => r[1]!))
   const bundles = new Set(rows.filter(r => r[0] === 'bundle').map(r => `${r[1]}\t${r[2]}`))
   if (rows.some(r => (r[0] === 'bundle' || r[0] === 'asset') && !products.has(r[1]!))) check.refuse('bundle-without-product', path)
@@ -188,6 +214,8 @@ export function checkLock(path: string, check: Checker = new Checker()): Lock {
     check.refuse('update-full', path)
   if (rows.some(r => r[0] === 'package' && !pools.has(r[2]!))) check.refuse('package-without-pool', path)
   if (rows.some(r => r[0] === 'item' && !pools.has(r[3]!))) check.refuse('item-without-pool', path)
+  if (rows.some(r => r[0] === 'origin' && !rows.some(b => b[0] === 'board' && b[1] === r[1] && b[2] === 'kernel')))
+    check.refuse('origin-without-board', path)
   // A board's components: the kernel is required, uboot and firmware are the board's to have.
   for (const board of new Set(rows.filter(r => r[0] === 'board').map(r => r[1]!)))
     if (!rows.some(r => r[0] === 'board' && r[1] === board && r[2] === 'kernel')) check.refuse('board-components', board)

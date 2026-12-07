@@ -87,6 +87,19 @@ describe('inputs', () => {
     expect(inputsHash(root, declaration, 'amd64')).not.toBe(before)
   })
 
+  test('a producer under a nested upstream lock reads that lock, with no fallback to the root\'s', () => {
+    const root = repo()
+    write(join(root, 'boards/cx3576/pkgs/board/mica-inputs'), '# mica-inputs v1\npackage mica-board-cx3576\ngit cx3576-kernel\n')
+    write(join(root, 'boards/cx3576/locks/upstream.lock'), `# mica-lock v1\ngit\tcx3576-kernel\thttps://example.org/linux.git\tmica/cx3576-20261107\t${'e'.repeat(40)}\n`)
+    git(root, ['add', 'boards'])
+    const board = readDeclaration(root, 'boards/cx3576/pkgs/board')
+    expect(manifest(root, board, 'arm64')).toContain(`row git cx3576-kernel https://example.org/linux.git mica/cx3576-20261107 ${'e'.repeat(40)}`)
+    write(join(root, 'boards/cx3576/pkgs/board/mica-inputs'), '# mica-inputs v1\npackage mica-board-cx3576\ngit linux\n')
+    expect(() => manifest(root, readDeclaration(root, 'boards/cx3576/pkgs/board'), 'arm64')).toThrow('git linux names no row of boards/cx3576/locks/upstream.lock')
+    // The root's producers still read the root's lock.
+    expect(manifest(root, readDeclaration(root, 'pkgs/micad'), 'amd64')).toContain(`row git linux https://example.org/linux.git v6.12 ${'d'.repeat(40)}`)
+  })
+
   test('a stale declaration is refused', () => {
     const root = repo()
     const refused = (body: string, message: string) => {

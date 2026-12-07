@@ -8,7 +8,7 @@ import { ToolError } from '../errors.ts'
 import { resolve as resolveImage } from '../locks/from.ts'
 import { checkLocks, modeOf } from '../locks/pins.ts'
 import { partition, textOf } from '../locks/rules.ts'
-import { checkUpstream } from '../locks/upstream.ts'
+import { checkUpstream, nearestUpstream } from '../locks/upstream.ts'
 import { git } from '../process.ts'
 
 export const INPUTS_FILE = 'mica-inputs'
@@ -98,16 +98,19 @@ export function manifest(root: string, declaration: Declaration, arch: string): 
   })
   const rows: string[] = []
   if (declaration.sources.length > 0 || declaration.gits.length > 0) {
-    const upstream = checkUpstream(join(root, 'locks/upstream.lock'))
+    // The nearest upstream lock at or above the producer (lock 4.1.2), with no fallback to the root's.
+    const file = nearestUpstream(root, declaration.dir)
+    const lock = relative(root, file)
+    const upstream = checkUpstream(file)
     for (const source of declaration.sources) {
       const match = (name: string) => source.endsWith('*') ? name.startsWith(source.slice(0, -1)) : name === source
       const found = upstream.filter(r => r[0] === 'source' && match(r[1]!) && (arch === 'all' || r[2] === arch || r[2] === 'all'))
-      if (found.length === 0) throw new ToolError(`${where}: source ${source} names no row of locks/upstream.lock at ${arch}`)
+      if (found.length === 0) throw new ToolError(`${where}: source ${source} names no row of ${lock} at ${arch}`)
       rows.push(...found.map(r => `row ${r.join(' ')}`))
     }
     for (const name of declaration.gits) {
       const found = upstream.filter(r => r[0] === 'git' && r[1] === name)
-      if (found.length === 0) throw new ToolError(`${where}: git ${name} names no row of locks/upstream.lock`)
+      if (found.length === 0) throw new ToolError(`${where}: git ${name} names no row of ${lock}`)
       rows.push(...found.map(r => `row ${r.join(' ')}`))
     }
   }
